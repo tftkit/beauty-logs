@@ -1,3 +1,5 @@
-export function log(value: unknown) {
+function blog(value: unknown) {
   console.log(value);
 }
+
+export { blog };
