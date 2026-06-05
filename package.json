@@ -2,6 +2,7 @@
   "name": "@tftkit/beauty-logs",
   "version": "1.0.0",
   "type": "module",
+  "private": false,
   "description": "",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
