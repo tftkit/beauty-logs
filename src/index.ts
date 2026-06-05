@@ -19,6 +19,12 @@ type BlogOptions = {
   labelTextColor?: string;
 };
 
+type BlogGroupOptions = BlogOptions & {
+  time?: boolean;
+};
+
+type BlogGroupCallback<T> = () => T | Promise<T>;
+
 type NamespaceConfig = {
   box?: boolean;
   color?: string;
@@ -61,6 +67,11 @@ type Blog = {
     (options?: NamespaceConfig): Blog;
   };
   error: (message: string, options?: BlogOptions) => void;
+  group: <T>(
+    message: string,
+    callback: BlogGroupCallback<T>,
+    options?: BlogGroupOptions,
+  ) => T | Promise<T>;
   log: (message: string, options?: BlogOptions) => void;
   warn: (message: string, options?: BlogOptions) => void;
 };
@@ -194,6 +205,21 @@ const getHashColor = (value: string) => {
 const getLabelStyle = (labelColor: string, labelTextColor: string) =>
   `background:${labelColor};color:${labelTextColor};padding:2px 8px;border-radius:4px;font-weight:700;`;
 
+const timeStyle =
+  "background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;padding:0 3px;border-radius:4px;font-weight:700;";
+
+const getNow = () =>
+  typeof performance === "undefined" ? Date.now() : performance.now();
+
+const formatDuration = (duration: number) =>
+  duration < 1000 ? `${duration.toFixed(1)}ms` : `${(duration / 1000).toFixed(2)}s`;
+
+const isPromiseLike = <T>(value: T | Promise<T>): value is Promise<T> =>
+  typeof value === "object" &&
+  value !== null &&
+  "then" in value &&
+  typeof value.then === "function";
+
 const defineConfig = (options: BlogConfig) => options;
 
 const mergeMethodConfig = (
@@ -265,6 +291,63 @@ const create = (
       write("error", message, options);
     },
 
+    group: <T>(
+      message: string,
+      callback: BlogGroupCallback<T>,
+      options: BlogGroupOptions = {},
+    ) => {
+      const resolved = resolve("log", options);
+
+      if (!resolved.enabled) {
+        return callback();
+      }
+
+      const startedAt = getNow();
+
+      console.group(
+        `%c[${resolved.label}]%c  %c${message}`,
+        resolved.labelStyle,
+        "",
+        resolved.messageStyle,
+      );
+
+      const end = () => {
+        if (options.time === true) {
+          writeWithExtraStyles(
+            "log",
+            `End ${message}`,
+            [formatDuration(getNow() - startedAt)],
+            [timeStyle],
+            {
+              ...options,
+              label: resolved.label,
+            },
+          );
+        } else {
+          write("log", `End ${message}`, {
+            ...options,
+            label: resolved.label,
+          });
+        }
+
+        console.groupEnd();
+      };
+
+      try {
+        const result = callback();
+
+        if (isPromiseLike(result)) {
+          return result.finally(end);
+        }
+
+        end();
+        return result;
+      } catch (error) {
+        end();
+        throw error;
+      }
+    },
+
     log: (message: string, options: BlogOptions = {}) => {
       write("log", message, options);
     },
@@ -275,6 +358,49 @@ const create = (
   };
 
   function write(method: LogLevel, message: string, options: BlogOptions = {}) {
+      const resolved = resolve(method, options);
+
+      if (!resolved.enabled) {
+        return;
+      }
+
+      console[method](
+        `%c[${resolved.label}]%c  %c${message}`,
+        resolved.labelStyle,
+        "",
+        resolved.messageStyle,
+      );
+    }
+
+  function writeWithExtraStyles(
+    method: LogLevel,
+    message: string,
+    extraMessages: string[],
+    extraStyles: string[],
+    options: BlogOptions = {},
+  ) {
+      const resolved = resolve(method, options);
+
+      if (!resolved.enabled) {
+        return;
+      }
+
+      const extraTemplate = extraMessages.map(() => "%c  %c%s").join("");
+
+      console[method](
+        `%c[${resolved.label}]%c  %c${message}${extraTemplate}`,
+        resolved.labelStyle,
+        "",
+        resolved.messageStyle,
+        ...extraMessages.flatMap((extraMessage, index) => [
+          "",
+          extraStyles[index] ?? "",
+          extraMessage,
+        ]),
+      );
+    }
+
+  function resolve(method: LogLevel, options: BlogOptions = {}) {
       const namespaceConfig =
         namespace === undefined ? {} : (config.namespaces[namespace] ?? {});
       const globalMethodConfig = config.methods[method] ?? {};
@@ -290,7 +416,12 @@ const create = (
         config.enabled;
 
       if (!enabled) {
-        return;
+        return {
+          enabled: false,
+          label: "",
+          labelStyle: "",
+          messageStyle: "",
+        };
       }
 
       const label =
@@ -350,16 +481,25 @@ const create = (
       ].join("");
       const labelStyle = getLabelStyle(labelColor, labelTextColor);
 
-      console[method](
-        `%c[${label}]%c  %c${message}`,
+      return {
+        enabled: true,
+        label,
         labelStyle,
-        "",
         messageStyle,
-      );
+      };
     }
 };
 
 const blog = create();
 
 export { blog, configure, create, defineConfig };
-export type { Blog, BlogConfig, BlogOptions, LogLevel, LogStyleConfig, NamespaceConfig };
+export type {
+  Blog,
+  BlogConfig,
+  BlogGroupCallback,
+  BlogGroupOptions,
+  BlogOptions,
+  LogLevel,
+  LogStyleConfig,
+  NamespaceConfig,
+};

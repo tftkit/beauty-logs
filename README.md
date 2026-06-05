@@ -105,6 +105,49 @@ const authLog = create("Auth", {
 });
 ```
 
+## 그룹 로그
+
+`group(...)`은 콜백을 받아서 그룹을 열고, 콜백이 끝나면 자동으로 그룹을 닫습니다.
+
+```ts
+authLog.group("로그인 플로우", () => {
+  authLog.log("세션 확인");
+  authLog.warn("토큰 만료 예정");
+  authLog.log("로그인 완료");
+});
+```
+
+중간에 에러가 나도 `finally`로 `console.groupEnd()`를 실행합니다.
+
+```ts
+authLog.group("로그인 플로우", () => {
+  authLog.log("세션 확인");
+  throw new Error("로그인 실패");
+});
+```
+
+비동기 작업도 지원합니다.
+
+```ts
+await authLog.group("API 요청", async () => {
+  authLog.log("요청 시작");
+  await fetch("/api/me");
+  authLog.log("요청 완료");
+});
+```
+
+`time: true`를 주면 그룹이 끝날 때 걸린 시간을 별도 박스 스타일로 출력합니다.
+
+```ts
+await authLog.group(
+  "API 요청",
+  async () => {
+    await fetch("/api/me");
+  },
+  { time: true },
+);
+```
+
 ## 개별 로그 옵션
 
 로그 호출마다 색상이나 라벨을 덮어쓸 수 있습니다.
@@ -183,6 +226,17 @@ authLog.log("로그인 완료");
 blog.log("기본 로그");
 ```
 
+### `blog.group(message, callback, options?)`
+
+그룹을 열고 콜백 실행 후 자동으로 닫습니다.
+
+```ts
+blog.group("작업", () => {
+  blog.log("시작");
+  blog.log("완료");
+});
+```
+
 ## 타입
 
 ```ts
@@ -216,6 +270,10 @@ type BlogOptions = {
   label?: string;
   labelColor?: string;
   labelTextColor?: string;
+};
+
+type BlogGroupOptions = BlogOptions & {
+  time?: boolean;
 };
 
 type LogLevel = "error" | "log" | "warn";
