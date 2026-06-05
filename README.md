@@ -14,8 +14,13 @@ blog.log("기본 로그");
 import { blog } from "@tftkit/beauty-logs";
 
 blog.log("일반 로그");
+blog.info("정보 로그");
+blog.debug("디버그 로그");
 blog.warn("경고 로그");
 blog.error("에러 로그");
+
+blog.log({ userId: 1, name: "Kim" });
+blog.error(new Error("로그인 실패"));
 ```
 
 라벨 색상을 지정하지 않으면 라벨 문자열을 해시해서 기본 뱃지 색상을 자동 생성합니다. 같은 라벨은 항상 같은 색으로 표시됩니다.
@@ -63,7 +68,7 @@ configure({
 });
 ```
 
-`methods`로 `log`, `warn`, `error`의 스타일을 따로 설정할 수 있습니다. 설정하지 않은 메서드는 기본 로그 스타일과 같은 방식으로 출력됩니다.
+`methods`로 `debug`, `info`, `log`, `warn`, `error`의 스타일을 따로 설정할 수 있습니다. 설정하지 않은 메서드는 기본 로그 스타일과 같은 방식으로 출력됩니다.
 
 ```ts
 configure({
@@ -158,6 +163,10 @@ authLog.log("세션 갱신", {
   color: "#facc15",
 });
 
+authLog.log({ userId: 1 }, {
+  box: true,
+});
+
 authLog.log("관리자 로그인", {
   label: "Admin",
   labelColor: "#111827",
@@ -218,12 +227,13 @@ const authLog = create("Auth");
 authLog.log("로그인 완료");
 ```
 
-### `blog.log(message, options?)`
+### `blog.log(value, options?)`
 
 기본 로그 객체로 출력합니다.
 
 ```ts
 blog.log("기본 로그");
+blog.log({ ok: true });
 ```
 
 ### `blog.group(message, callback, options?)`
@@ -276,7 +286,9 @@ type BlogGroupOptions = BlogOptions & {
   time?: boolean;
 };
 
-type LogLevel = "error" | "log" | "warn";
+type BlogLogMethod = (value: unknown, options?: BlogOptions) => void;
+
+type LogLevel = "debug" | "error" | "info" | "log" | "warn";
 
 type LogStyleConfig = {
   box?: boolean;

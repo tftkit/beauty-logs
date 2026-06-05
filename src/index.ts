@@ -1,4 +1,4 @@
-type LogLevel = "error" | "log" | "warn";
+type LogLevel = "debug" | "error" | "info" | "log" | "warn";
 
 type LogStyleConfig = {
   box?: boolean;
@@ -24,6 +24,8 @@ type BlogGroupOptions = BlogOptions & {
 };
 
 type BlogGroupCallback<T> = () => T | Promise<T>;
+
+type BlogLogMethod = (value: unknown, options?: BlogOptions) => void;
 
 type NamespaceConfig = {
   box?: boolean;
@@ -66,14 +68,16 @@ type Blog = {
     (namespace: string, options?: NamespaceConfig): Blog;
     (options?: NamespaceConfig): Blog;
   };
-  error: (message: string, options?: BlogOptions) => void;
+  debug: BlogLogMethod;
+  error: BlogLogMethod;
+  info: BlogLogMethod;
   group: <T>(
     message: string,
     callback: BlogGroupCallback<T>,
     options?: BlogGroupOptions,
   ) => T | Promise<T>;
-  log: (message: string, options?: BlogOptions) => void;
-  warn: (message: string, options?: BlogOptions) => void;
+  log: BlogLogMethod;
+  warn: BlogLogMethod;
 };
 
 type Rgb = {
@@ -287,8 +291,16 @@ const create = (
 
     create,
 
-    error: (message: string, options: BlogOptions = {}) => {
-      write("error", message, options);
+    debug: (value: unknown, options: BlogOptions = {}) => {
+      write("debug", value, options);
+    },
+
+    error: (value: unknown, options: BlogOptions = {}) => {
+      write("error", value, options);
+    },
+
+    info: (value: unknown, options: BlogOptions = {}) => {
+      write("info", value, options);
     },
 
     group: <T>(
@@ -324,10 +336,7 @@ const create = (
             },
           );
         } else {
-          write("log", `End ${message}`, {
-            ...options,
-            label: resolved.label,
-          });
+          write("log", `End ${message}`, { ...options, label: resolved.label });
         }
 
         console.groupEnd();
@@ -348,16 +357,16 @@ const create = (
       }
     },
 
-    log: (message: string, options: BlogOptions = {}) => {
-      write("log", message, options);
+    log: (value: unknown, options: BlogOptions = {}) => {
+      write("log", value, options);
     },
 
-    warn: (message: string, options: BlogOptions = {}) => {
-      write("warn", message, options);
+    warn: (value: unknown, options: BlogOptions = {}) => {
+      write("warn", value, options);
     },
   };
 
-  function write(method: LogLevel, message: string, options: BlogOptions = {}) {
+  function write(method: LogLevel, value: unknown, options: BlogOptions = {}) {
       const resolved = resolve(method, options);
 
       if (!resolved.enabled) {
@@ -365,11 +374,12 @@ const create = (
       }
 
       console[method](
-        `%c[${resolved.label}]%c  %c${message}`,
-        resolved.labelStyle,
-        "",
-        resolved.messageStyle,
-      );
+          `%c[${resolved.label}]%c  %c%o`,
+          resolved.labelStyle,
+          "",
+          resolved.messageStyle,
+          value,
+        );
     }
 
   function writeWithExtraStyles(
@@ -498,6 +508,7 @@ export type {
   BlogConfig,
   BlogGroupCallback,
   BlogGroupOptions,
+  BlogLogMethod,
   BlogOptions,
   LogLevel,
   LogStyleConfig,
