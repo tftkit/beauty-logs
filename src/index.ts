@@ -1,5 +1,334 @@
-function blog(value: unknown) {
-  console.log(value);
-}
+type LogLevel = "error" | "log" | "warn";
 
-export { blog };
+type LogStyleConfig = {
+  box?: boolean;
+  color?: string;
+  enabled?: boolean;
+  label?: string;
+  labelColor?: string;
+  labelTextColor?: string;
+  textColor?: string;
+};
+
+type BlogOptions = {
+  box?: boolean;
+  color?: string;
+  enabled?: boolean;
+  label?: string;
+  labelColor?: string;
+  labelTextColor?: string;
+};
+
+type NamespaceConfig = {
+  box?: boolean;
+  color?: string;
+  enabled?: boolean;
+  label?: string;
+  labelColor?: string;
+  labelTextColor?: string;
+  methods?: Partial<Record<LogLevel, LogStyleConfig>>;
+  textColor?: string;
+};
+
+type BlogConfig = {
+  box?: boolean;
+  color?: string;
+  enabled?: boolean;
+  label?: string;
+  labelColor?: string;
+  labelTextColor?: string;
+  methods?: Partial<Record<LogLevel, LogStyleConfig>>;
+  namespaces?: Record<string, NamespaceConfig>;
+  textColor?: string;
+};
+
+type InternalBlogConfig = {
+  box: boolean;
+  color: string;
+  enabled: boolean;
+  label: string;
+  labelColor: string;
+  labelTextColor?: string;
+  methods: Partial<Record<LogLevel, LogStyleConfig>>;
+  namespaces: Record<string, NamespaceConfig>;
+  textColor: string;
+};
+
+type Blog = {
+  config: (options: NamespaceConfig) => void;
+  create: {
+    (namespace: string, options?: NamespaceConfig): Blog;
+    (options?: NamespaceConfig): Blog;
+  };
+  error: (message: string, options?: BlogOptions) => void;
+  log: (message: string, options?: BlogOptions) => void;
+  warn: (message: string, options?: BlogOptions) => void;
+};
+
+type Rgb = {
+  r: number;
+  g: number;
+  b: number;
+};
+
+const config: InternalBlogConfig = {
+  box: false,
+  color: "#14b8a6",
+  enabled: true,
+  label: "blog",
+  labelColor: "#14b8a6",
+  methods: {},
+  namespaces: {},
+  textColor: "",
+};
+
+const parseHexColor = (color: string): Rgb | undefined => {
+  const value = color.trim().replace("#", "");
+
+  if (value.length === 3) {
+    const [r, g, b] = value.split("").map((hex) => parseInt(hex + hex, 16));
+
+    if (
+      r === undefined ||
+      g === undefined ||
+      b === undefined ||
+      [r, g, b].some((value) => Number.isNaN(value))
+    ) {
+      return undefined;
+    }
+
+    return { r, g, b };
+  }
+
+  if (value.length === 6) {
+    const r = parseInt(value.slice(0, 2), 16);
+    const g = parseInt(value.slice(2, 4), 16);
+    const b = parseInt(value.slice(4, 6), 16);
+
+    if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) {
+      return undefined;
+    }
+
+    return { r, g, b };
+  }
+
+  return undefined;
+};
+
+const parseRgbColor = (color: string): Rgb | undefined => {
+  const match = color
+    .trim()
+    .match(/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/i);
+
+  if (match === null) {
+    return undefined;
+  }
+
+  const [, r, g, b] = match.map(Number);
+
+  if (
+    r === undefined ||
+    g === undefined ||
+    b === undefined ||
+    [r, g, b].some((value) => Number.isNaN(value) || value < 0 || value > 255)
+  ) {
+    return undefined;
+  }
+
+  return { r, g, b };
+};
+
+const parseColor = (color: string): Rgb | undefined => {
+  if (color.trim().startsWith("#")) {
+    return parseHexColor(color);
+  }
+
+  return parseRgbColor(color);
+};
+
+const getReadableTextColor = (backgroundColor: string) => {
+  const rgb = parseColor(backgroundColor);
+
+  if (rgb === undefined) {
+    return "#000000";
+  }
+
+  const r = rgb.r / 255;
+  const g = rgb.g / 255;
+  const b = rgb.b / 255;
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+  return luminance >= 0.3 ? "#000000" : "#ffffff";
+};
+
+const getLabelStyle = (labelColor: string, labelTextColor: string) =>
+  `background:${labelColor};color:${labelTextColor};padding:2px 8px;border-radius:4px;font-weight:700;`;
+
+const defineConfig = (options: BlogConfig) => options;
+
+const mergeMethodConfig = (
+  current: Partial<Record<LogLevel, LogStyleConfig>> | undefined,
+  next: Partial<Record<LogLevel, LogStyleConfig>> | undefined,
+) => {
+  if (next === undefined) {
+    return current ?? {};
+  }
+
+  return {
+    ...current,
+    ...Object.fromEntries(
+      Object.entries(next).map(([method, methodConfig]) => [
+        method,
+        {
+          ...(current?.[method as LogLevel] ?? {}),
+          ...methodConfig,
+        },
+      ]),
+    ),
+  };
+};
+
+const configure = (options: BlogConfig) => {
+  const { methods, namespaces, ...baseOptions } = options;
+
+  Object.assign(config, baseOptions);
+  config.methods = mergeMethodConfig(config.methods, methods);
+
+  if (options.color !== undefined && options.labelColor === undefined) {
+    config.labelColor = options.color;
+  }
+
+  if (namespaces !== undefined) {
+    for (const [namespace, namespaceConfig] of Object.entries(namespaces)) {
+      config.namespaces[namespace] = {
+        ...config.namespaces[namespace],
+        ...namespaceConfig,
+        methods: mergeMethodConfig(
+          config.namespaces[namespace]?.methods,
+          namespaceConfig.methods,
+        ),
+      };
+    }
+  }
+};
+
+const create = (
+  namespaceOrOptions?: string | NamespaceConfig,
+  options: NamespaceConfig = {},
+): Blog => {
+  const namespace =
+    typeof namespaceOrOptions === "string" ? namespaceOrOptions : undefined;
+  const localConfig =
+    typeof namespaceOrOptions === "string" ? options : (namespaceOrOptions ?? {});
+
+  return {
+    config: (options: NamespaceConfig) => {
+      const { methods, ...baseOptions } = options;
+
+      Object.assign(localConfig, baseOptions);
+      localConfig.methods = mergeMethodConfig(localConfig.methods, methods);
+    },
+
+    create,
+
+    error: (message: string, options: BlogOptions = {}) => {
+      write("error", message, options);
+    },
+
+    log: (message: string, options: BlogOptions = {}) => {
+      write("log", message, options);
+    },
+
+    warn: (message: string, options: BlogOptions = {}) => {
+      write("warn", message, options);
+    },
+  };
+
+  function write(method: LogLevel, message: string, options: BlogOptions = {}) {
+      const namespaceConfig =
+        namespace === undefined ? {} : (config.namespaces[namespace] ?? {});
+      const globalMethodConfig = config.methods[method] ?? {};
+      const namespaceMethodConfig = namespaceConfig.methods?.[method] ?? {};
+      const localMethodConfig = localConfig.methods?.[method] ?? {};
+      const enabled =
+        options.enabled ??
+        localMethodConfig.enabled ??
+        localConfig.enabled ??
+        namespaceMethodConfig.enabled ??
+        namespaceConfig.enabled ??
+        globalMethodConfig.enabled ??
+        config.enabled;
+
+      if (!enabled) {
+        return;
+      }
+
+      const label =
+        options.label ??
+        localMethodConfig.label ??
+        localConfig.label ??
+        namespaceMethodConfig.label ??
+        namespaceConfig.label ??
+        globalMethodConfig.label ??
+        namespace ??
+        config.label;
+      const labelColor =
+        options.labelColor ??
+        localMethodConfig.labelColor ??
+        localMethodConfig.color ??
+        localConfig.labelColor ??
+        localConfig.color ??
+        namespaceMethodConfig.labelColor ??
+        namespaceMethodConfig.color ??
+        namespaceConfig.labelColor ??
+        namespaceConfig.color ??
+        globalMethodConfig.labelColor ??
+        globalMethodConfig.color ??
+        config.labelColor ??
+        config.color;
+      const labelTextColor =
+        options.labelTextColor ??
+        localMethodConfig.labelTextColor ??
+        localConfig.labelTextColor ??
+        namespaceMethodConfig.labelTextColor ??
+        namespaceConfig.labelTextColor ??
+        globalMethodConfig.labelTextColor ??
+        config.labelTextColor ??
+        getReadableTextColor(labelColor);
+      const messageColor =
+        options.color ??
+        localMethodConfig.textColor ??
+        localConfig.textColor ??
+        namespaceMethodConfig.textColor ??
+        namespaceConfig.textColor ??
+        globalMethodConfig.textColor ??
+        config.textColor;
+      const box =
+        options.box ??
+        localMethodConfig.box ??
+        localConfig.box ??
+        namespaceMethodConfig.box ??
+        namespaceConfig.box ??
+        globalMethodConfig.box ??
+        config.box;
+      const messageStyle = [
+        messageColor === "" ? "" : `color:${messageColor};`,
+        box
+          ? "border:1px solid currentColor;padding:0 4px;border-radius:3px;"
+          : "",
+      ].join("");
+      const labelStyle = getLabelStyle(labelColor, labelTextColor);
+
+      console[method](
+        `%c[${label}]%c  %c${message}`,
+        labelStyle,
+        "",
+        messageStyle,
+      );
+    }
+};
+
+const blog = create();
+
+export { blog, configure, create, defineConfig };
+export type { Blog, BlogConfig, BlogOptions, LogLevel, LogStyleConfig, NamespaceConfig };
