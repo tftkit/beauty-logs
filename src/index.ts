@@ -44,10 +44,10 @@ type BlogConfig = {
 
 type InternalBlogConfig = {
   box: boolean;
-  color: string;
+  color?: string;
   enabled: boolean;
   label: string;
-  labelColor: string;
+  labelColor?: string;
   labelTextColor?: string;
   methods: Partial<Record<LogLevel, LogStyleConfig>>;
   namespaces: Record<string, NamespaceConfig>;
@@ -73,10 +73,8 @@ type Rgb = {
 
 const config: InternalBlogConfig = {
   box: false,
-  color: "#14b8a6",
   enabled: true,
   label: "blog",
-  labelColor: "#14b8a6",
   methods: {},
   namespaces: {},
   textColor: "",
@@ -159,6 +157,38 @@ const getReadableTextColor = (backgroundColor: string) => {
   const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
   return luminance >= 0.3 ? "#000000" : "#ffffff";
+};
+
+const getHash = (value: string) => {
+  let hash = 0;
+
+  for (let index = 0; index < value.length; index += 1) {
+    hash = (hash << 5) - hash + value.charCodeAt(index);
+    hash |= 0;
+  }
+
+  return Math.abs(hash);
+};
+
+const hslToHex = (hue: number, saturation: number, lightness: number) => {
+  const s = saturation / 100;
+  const l = lightness / 100;
+  const k = (n: number) => (n + hue / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n: number) =>
+    l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  const toHex = (value: number) =>
+    Math.round(255 * value)
+      .toString(16)
+      .padStart(2, "0");
+
+  return `#${toHex(f(0))}${toHex(f(8))}${toHex(f(4))}`;
+};
+
+const getHashColor = (value: string) => {
+  const hue = getHash(value) % 360;
+
+  return hslToHex(hue, 72, 48);
 };
 
 const getLabelStyle = (labelColor: string, labelTextColor: string) =>
@@ -285,7 +315,8 @@ const create = (
         globalMethodConfig.labelColor ??
         globalMethodConfig.color ??
         config.labelColor ??
-        config.color;
+        config.color ??
+        getHashColor(label);
       const labelTextColor =
         options.labelTextColor ??
         localMethodConfig.labelTextColor ??
