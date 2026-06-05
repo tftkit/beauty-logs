@@ -48,6 +48,9 @@ configure({
   color: "#14b8a6",
   textColor: "#e5e7eb",
   box: true,
+  level: "debug",
+  timestamp: true,
+  labelFormat: "badge",
   methods: {
     warn: { color: "#facc15", textColor: "#facc15" },
     error: { color: "#ef4444", textColor: "#ef4444" },
@@ -59,6 +62,40 @@ configure({
   },
 });
 ```
+
+`level`은 출력할 최소 레벨입니다.
+
+```ts
+configure({
+  level: "warn",
+});
+```
+
+위 설정에서는 `debug`, `info`, `log`는 숨기고 `warn`, `error`만 출력합니다.
+
+`timestamp: true`를 주면 로그 맨 뒤에 `HH:mm:ss` 시간이 별도 박스 스타일로 붙습니다.
+
+```ts
+configure({
+  timestamp: true,
+});
+```
+
+`labelFormat`은 `"badge"` 또는 `"plain"`을 사용할 수 있습니다.
+
+```ts
+configure({
+  labelFormat: "plain",
+});
+```
+
+개별 로그에서는 `plain: true`로도 뱃지를 끌 수 있습니다.
+
+```ts
+blog.log("plain 로그", { plain: true });
+```
+
+`debug(...)`는 브라우저 DevTools에서 숨겨지는 일을 줄이기 위해 내부 출력은 `console.log(...)`를 사용합니다. 스타일과 레벨 필터링은 `debug` 설정을 그대로 따릅니다.
 
 `color`는 라벨 뱃지의 기본 배경색입니다. 더 명확하게 쓰고 싶으면 `labelColor`를 사용해도 됩니다. 둘 다 지정하지 않으면 라벨 값에서 해시 색상을 생성합니다.
 
@@ -152,6 +189,51 @@ await authLog.group(
   { time: true },
 );
 ```
+
+`catchError: true`를 주면 콜백 안에서 발생한 에러를 `error` 로그로 출력하고 다시 던지지 않습니다. 이 경우에도 그룹은 항상 닫힙니다.
+
+```ts
+authLog.group(
+  "로그인 플로우",
+  () => {
+    throw new Error("로그인 실패");
+  },
+  { catchError: true },
+);
+```
+
+## 기타 출력
+
+`once: true`는 같은 라벨과 같은 값을 한 번만 출력합니다.
+
+```ts
+blog.log("앱 초기화", { once: true });
+
+authLog.warn("중복 경고", { once: true });
+authLog.warn("중복 경고", { once: true });
+```
+
+`table(...)`은 라벨 로그를 찍은 뒤 `console.table(...)`로 데이터를 출력합니다.
+
+```ts
+authLog.table([
+  { id: 1, name: "Kim" },
+  { id: 2, name: "Lee" },
+]);
+```
+
+Node.js처럼 `%c` CSS 스타일을 지원하지 않는 환경에서는 ANSI escape 색상으로 출력합니다. 라벨 색상과 문자열 메시지 색상은 CLI에서도 적용됩니다.
+
+CLI 색상 변환은 `#rgb`, `#rrggbb`, `rgb(...)`, `rgba(...)` 형식을 지원합니다. `"red"` 같은 CSS 색상 이름은 별도 매핑하지 않습니다.
+
+```ts
+blog.log({ a: 1 }, {
+  label: "CLI",
+  textColor: "#ff0000",
+});
+```
+
+`textColor`를 지정하지 않으면 메시지는 터미널 기본색으로 출력됩니다.
 
 ## 개별 로그 옵션
 
@@ -250,39 +332,34 @@ blog.group("작업", () => {
 ## 타입
 
 ```ts
-type BlogConfig = {
+type BlogStyleOptions = {
   box?: boolean;
   enabled?: boolean;
   label?: string;
   color?: string;
+  plain?: boolean;
+  labelFormat?: LabelFormat;
   labelColor?: string;
   labelTextColor?: string;
-  methods?: Partial<Record<LogLevel, LogStyleConfig>>;
+  level?: LogLevelFilter;
+  once?: boolean;
+  timestamp?: boolean;
   textColor?: string;
+};
+
+type BlogConfig = BlogStyleOptions & {
+  methods?: Partial<Record<LogLevel, LogStyleConfig>>;
   namespaces?: Record<string, NamespaceConfig>;
 };
 
-type NamespaceConfig = {
-  box?: boolean;
-  enabled?: boolean;
-  label?: string;
-  color?: string;
-  labelColor?: string;
-  labelTextColor?: string;
+type NamespaceConfig = BlogStyleOptions & {
   methods?: Partial<Record<LogLevel, LogStyleConfig>>;
-  textColor?: string;
 };
 
-type BlogOptions = {
-  box?: boolean;
-  enabled?: boolean;
-  color?: string;
-  label?: string;
-  labelColor?: string;
-  labelTextColor?: string;
-};
+type BlogOptions = BlogStyleOptions;
 
 type BlogGroupOptions = BlogOptions & {
+  catchError?: boolean;
   time?: boolean;
 };
 
@@ -290,15 +367,11 @@ type BlogLogMethod = (value: unknown, options?: BlogOptions) => void;
 
 type LogLevel = "debug" | "error" | "info" | "log" | "warn";
 
-type LogStyleConfig = {
-  box?: boolean;
-  enabled?: boolean;
-  label?: string;
-  color?: string;
-  labelColor?: string;
-  labelTextColor?: string;
-  textColor?: string;
-};
+type LogLevelFilter = LogLevel | "silent";
+
+type LabelFormat = "badge" | "plain";
+
+type LogStyleConfig = BlogStyleOptions;
 ```
 
 ## 로컬 테스트
